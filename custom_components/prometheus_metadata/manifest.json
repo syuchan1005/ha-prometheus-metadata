@@ -9,5 +9,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/syuchan1005/ha-prometheus-metadata/issues",
   "requirements": ["prometheus-client>=0.21.0"],
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

@@ -1,5 +1,7 @@
 """Expose Home Assistant registry metadata without changing state metrics."""
 
+from http import HTTPStatus
+
 from aiohttp import web
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components.http import KEY_HASS, KEY_HASS_USER, HomeAssistantView
@@ -37,6 +39,19 @@ METRIC_LABELS = (
 )
 
 
+def _device_hardware_info(
+    device_registry: dr.DeviceRegistry, device: dr.AnyDeviceEntry | None
+) -> tuple[str, str]:
+    """Return manufacturer and model without triggering ChildDeviceEntry shims."""
+    if isinstance(device, dr.ChildDeviceEntry):
+        device = device_registry.async_get(
+            device.parent_device_id, include_child_devices=False
+        )
+    if isinstance(device, dr.DeviceEntry):
+        return device.manufacturer or "", device.model or ""
+    return "", ""
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the read-only, authenticated endpoint."""
     hass.http.register_view(MetadataView())
@@ -53,7 +68,10 @@ class MetadataView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         """Return only metadata about entities readable by this user."""
         hass = request.app[KEY_HASS]
-        user = request[KEY_HASS_USER]
+        user = request.get(KEY_HASS_USER)
+        if user is None:
+            return web.Response(status=HTTPStatus.UNAUTHORIZED)
+
         entity_registry = er.async_get(hass)
         device_registry = dr.async_get(hass)
         area_registry = ar.async_get(hass)
@@ -81,6 +99,7 @@ class MetadataView(HomeAssistantView):
                 readable_device_integrations.setdefault(device.id, set()).add(
                     entry.platform
                 )
+            manufacturer, model = _device_hardware_info(device_registry, device)
             area_id = entry.area_id
             if area_id is None and device is not None:
                 area_id = dr.async_get_effective_area_id(hass, device)
@@ -96,8 +115,8 @@ class MetadataView(HomeAssistantView):
                 device_name=(device.name_by_user or device.name or "")
                 if device
                 else "",
-                manufacturer=(device.manufacturer or "") if device else "",
-                model=(device.model or "") if device else "",
+                manufacturer=manufacturer,
+                model=model,
                 area=area_id or "",
                 area_name=area.name if area else "",
                 device_class=entry.device_class or entry.original_device_class or "",
@@ -115,8 +134,9 @@ class MetadataView(HomeAssistantView):
         ):
             display_names.labels(device_id, display_name, source).set(1)
 
+        body = await hass.async_add_executor_job(generate_latest, registry)
         return web.Response(
-            body=generate_latest(registry),
+            body=body,
             headers={
                 "Content-Type": CONTENT_TYPE_LATEST,
                 "Cache-Control": "no-store",

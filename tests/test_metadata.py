@@ -3,6 +3,7 @@
 from http import HTTPStatus
 from unittest.mock import patch
 
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -173,7 +174,9 @@ async def test_entity_permissions(hass, hass_client, hass_admin_user, entity_reg
         type(hass_admin_user.permissions),
         "check_entity",
         autospec=True,
-        side_effect=lambda _, entity_id, policy: entity_id != denied.entity_id,
+        side_effect=lambda _, entity_id, policy: (
+            policy == POLICY_READ and entity_id != denied.entity_id
+        ),
     ):
         labels = {s.labels["entity"] for s in parsed_samples(await scrape(client))}
     assert allowed.entity_id in labels
@@ -288,7 +291,9 @@ async def test_switchbot_display_names(
         type(hass_admin_user.permissions),
         "check_entity",
         autospec=True,
-        side_effect=lambda _, entity_id, policy: entity_id != remote_entry.entity_id,
+        side_effect=lambda _, entity_id, policy: (
+            policy == POLICY_READ and entity_id != remote_entry.entity_id
+        ),
     ):
         result = names(await scrape(client))
         assert remote.id not in result
@@ -340,3 +345,105 @@ async def test_switchbot_ambiguous_names(
             "name_source": "homeassistant",
         }
     ]
+
+
+async def test_child_device_metadata(
+    hass, hass_client, entity_registry, device_registry, area_registry
+):
+    """Handle ChildDeviceEntry without accessing DeviceEntry-only attributes."""
+    config = MockConfigEntry(domain="switchbot")
+    config.add_to_hass(hass)
+    living_room = area_registry.async_create("Living Room")
+    parent = device_registry.async_get_or_create(
+        config_entry_id=config.entry_id,
+        identifiers={("switchbot", "synthetic-parent")},
+        manufacturer="ExampleCorp",
+        model="Smart Strip",
+        name="Power Strip",
+    )
+    device_registry.async_update_device(parent.id, area_id=living_room.id)
+    child = device_registry.async_get_or_create_child(
+        config_entry_id=config.entry_id,
+        identifiers={("switchbot", "synthetic-child-1")},
+        parent_device_id=parent.id,
+        name="Outlet 1",
+    )
+    entry = entity_registry.async_get_or_create(
+        "sensor",
+        "switchbot",
+        "child-power",
+        config_entry=config,
+        device_id=child.id,
+        original_device_class="power",
+        suggested_object_id="outlet_1_power",
+    )
+
+    await setup_metadata(hass)
+    with patch("homeassistant.helpers.device_registry.report_usage") as mock_report:
+        body = await scrape(await hass_client())
+    mock_report.assert_not_called()
+
+    by_entity = {
+        sample.labels["entity"]: sample.labels for sample in parsed_samples(body)
+    }
+    assert by_entity[entry.entity_id] == {
+        "entity": entry.entity_id,
+        "domain": "sensor",
+        "integration": "switchbot",
+        "device_id": child.id,
+        "device_name": "Outlet 1",
+        "manufacturer": "ExampleCorp",
+        "model": "Smart Strip",
+        "area": living_room.id,
+        "area_name": "Living Room",
+        "device_class": "power",
+        "enabled": "true",
+    }
+    display_samples = {
+        s.labels["device_id"]: s.labels
+        for s in parsed_samples(body, DISPLAY_NAME_METRIC)
+    }
+    assert display_samples[child.id] == {
+        "device_id": child.id,
+        "display_name": "Outlet 1",
+        "name_source": "homeassistant",
+    }
+
+
+async def test_switchbot_same_device_does_not_self_match(
+    hass, hass_client, device_registry, entity_registry
+):
+    """A merged BLE/cloud device must not overwrite its own user-defined name."""
+    ble = MockConfigEntry(domain="switchbot")
+    cloud = MockConfigEntry(domain="switchbot_cloud")
+    ble.add_to_hass(hass)
+    cloud.add_to_hass(hass)
+    merged = device_registry.async_get_or_create(
+        config_entry_id=ble.entry_id,
+        identifiers={("switchbot_cloud", "02000000cc34")},
+        connections={("bluetooth", "02:00:00:00:CC:34")},
+        name="Original Meter",
+    )
+    device_registry.async_update_device(merged.id, name_by_user="Custom Meter")
+    entity_registry.async_get_or_create(
+        "sensor", "switchbot", "merged-ble", config_entry=ble, device_id=merged.id
+    )
+    entity_registry.async_get_or_create(
+        "sensor",
+        "switchbot_cloud",
+        "merged-cloud",
+        config_entry=cloud,
+        device_id=merged.id,
+    )
+
+    await setup_metadata(hass)
+    body = await scrape(await hass_client())
+    samples = {
+        s.labels["device_id"]: s.labels
+        for s in parsed_samples(body, DISPLAY_NAME_METRIC)
+    }
+    assert samples[merged.id] == {
+        "device_id": merged.id,
+        "display_name": "Custom Meter",
+        "name_source": "homeassistant",
+    }

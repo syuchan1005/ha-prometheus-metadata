@@ -99,7 +99,7 @@ homeassistant_entity_registry_info{entity="sensor.example_temperature",domain="s
 | `integration` | Entity registry platform, such as `switchbot`, `matter`, or `template` |
 | `device_id` | Opaque Home Assistant device registry ID |
 | `device_name` | User-provided device name or original registry name |
-| `manufacturer`, `model` | Device registry manufacturer and model |
+| `manufacturer`, `model` | Device registry manufacturer and model (inherited from the parent device for child devices) |
 | `area`, `area_name` | Entity's effective area ID and display name; entity assignment takes precedence |
 | `device_class` | Configured or original device class |
 | `enabled` | `false` for disabled registry entries; `true` otherwise |

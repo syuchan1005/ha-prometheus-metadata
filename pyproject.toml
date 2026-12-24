@@ -1,6 +1,6 @@
 [project]
 name = "ha-prometheus-metadata"
-version = "0.2.1"
+version = "0.2.2"
 description = "Read-only Prometheus metadata endpoint for Home Assistant"
 license = "MIT"
 readme = "README.md"
@@ -26,7 +26,7 @@ target-version = "py314"
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RUF"]
 
 [tool.uv]
 package = false
