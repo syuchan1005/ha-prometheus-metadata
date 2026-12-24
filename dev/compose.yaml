@@ -1,0 +1,10 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3
+    ports:
+      - "127.0.0.1:18123:8123"
+    volumes:
+      - ./config:/config
+      - ../custom_components/prometheus_metadata:/config/custom_components/prometheus_metadata:ro
+    environment:
+      TZ: UTC

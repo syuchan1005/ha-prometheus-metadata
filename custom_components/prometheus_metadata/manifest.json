@@ -1,0 +1,13 @@
+{
+  "domain": "prometheus_metadata",
+  "name": "Prometheus Metadata",
+  "categories": ["computers_network.monitoring"],
+  "codeowners": ["@syuchan1005"],
+  "dependencies": ["http"],
+  "documentation": "https://github.com/syuchan1005/ha-prometheus-metadata",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/syuchan1005/ha-prometheus-metadata/issues",
+  "requirements": ["prometheus-client==0.21.0"],
+  "version": "0.2.0"
+}

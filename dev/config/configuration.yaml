@@ -1,0 +1,15 @@
+homeassistant:
+  name: Prometheus Metadata Dev
+http:
+api:
+frontend:
+config:
+prometheus:
+prometheus_metadata:
+template:
+  - sensor:
+      - name: Demo Indoor Temperature
+        unique_id: demo_indoor_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: "{{ 23.5 }}"
