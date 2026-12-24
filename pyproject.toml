@@ -1,6 +1,6 @@
 [project]
 name = "ha-prometheus-metadata"
-version = "0.2.0"
+version = "0.2.1"
 description = "Read-only Prometheus metadata endpoint for Home Assistant"
 license = "MIT"
 readme = "README.md"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Use a minimum Prometheus client version in the Home Assistant manifest so Home Assistant can manage its own compatible dependency version. No metric or API changes.
+
 ## 0.2.0
 
 - Added `homeassistant_device_display_name_info` for readable devices.
